@@ -1,35 +1,37 @@
 import java.io.*;
 import java.net.*;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.ArrayList;
 
 public class ChatServer {
-    static final CopyOnWriteArrayList<PrintWriter> clients = new CopyOnWriteArrayList<>();
+    static ArrayList<PrintWriter> clients = new ArrayList<>();
+
+    static synchronized void add(PrintWriter out) { clients.add(out); }
+    static synchronized void remove(PrintWriter out) { clients.remove(out); }
+    static synchronized void send(String message) {
+        for (PrintWriter client : clients) client.println(message);
+    }
 
     public static void main(String[] args) throws IOException {
-        try (ServerSocket server = new ServerSocket(5001)) {
-            System.out.println("чат запущен на порту 5001");
-            while (true) {
-                Socket socket = server.accept();
-                new Thread(() -> talk(socket)).start();
-            }
+        ServerSocket server = new ServerSocket(5001);
+        System.out.println("чат запущен");
+        while (true) {
+            Socket socket = server.accept();
+            new Thread(() -> talk(socket)).start();
         }
     }
 
     static void talk(Socket socket) {
-        PrintWriter writer = null;
-        try (socket;
-             BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream()))) {
-            writer = new PrintWriter(socket.getOutputStream(), true);
-            clients.add(writer);
+        PrintWriter out = null;
+        try (socket) {
+            BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+            out = new PrintWriter(socket.getOutputStream(), true);
+            add(out);
             String message;
-            while ((message = reader.readLine()) != null) {
-                // отправляем сообщение всем подключённым клиентам
-                for (PrintWriter client : clients) client.println(message);
-            }
+            while ((message = in.readLine()) != null) send(message);
         } catch (IOException e) {
             System.out.println("клиент отключился");
         } finally {
-            if (writer != null) clients.remove(writer);
+            if (out != null) remove(out);
         }
     }
 }
